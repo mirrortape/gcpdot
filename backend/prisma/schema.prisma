@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PollTier { hot normal cold }
+enum ReplyQueueStatus { new done ignored snoozed }
+
+model User {
+  id                   String                @id @default(cuid())
+  email                String                @unique
+  name                 String?
+  youtubeChannelId     String?
+  youtubeAccessToken   String?
+  youtubeRefreshToken  String?
+  tokenExpiry          DateTime?
+  trackedVideos        TrackedVideo[]
+  notificationSettings NotificationSettings?
+  createdAt            DateTime              @default(now())
+}
+
+model TrackedVideo {
+  id                  String    @id @default(cuid())
+  userId              String
+  videoId             String
+  title               String
+  pollTier            PollTier  @default(normal)
+  commentsPerHour     Float     @default(0)
+  lastSeenPublishedAt DateTime?
+  lastSeenCommentId   String?
+  lastPolledAt        DateTime?
+  createdAt           DateTime  @default(now())
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments            Comment[]
+
+  @@unique([userId, videoId])
+}
+
+model Comment {
+  id            String   @id @default(cuid())
+  commentId     String   @unique
+  trackedVideoId String
+  videoId       String
+  author        String
+  text          String
+  publishedAt   DateTime
+  likeCount     Int      @default(0)
+  replyCount    Int      @default(0)
+  rawJson       Json
+  createdAt     DateTime @default(now())
+  trackedVideo  TrackedVideo @relation(fields: [trackedVideoId], references: [id], onDelete: Cascade)
+  queueItems    ReplyQueueItem[]
+
+  @@index([videoId, publishedAt])
+}
+
+model NotificationSettings {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  frequencyMinutes  Int
+  quietHoursStart   Int
+  quietHoursEnd     Int
+  timezone          String   @default("UTC")
+  maxItemsPerDigest Int      @default(5)
+  lastSentAt        DateTime?
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ReplyQueueItem {
+  id           String           @id @default(cuid())
+  commentId    String
+  score        Float
+  reasons      String[]
+  status       ReplyQueueStatus @default(new)
+  snoozedUntil DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  comment      Comment          @relation(fields: [commentId], references: [commentId], onDelete: Cascade)
+
+  @@unique([commentId])
+  @@index([status, createdAt])
+}
